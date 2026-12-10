@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import App from './App';
@@ -115,6 +115,51 @@ describe('Voxire App — Milestone 1', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('valid PDF header (%PDF-)');
     expect(screen.getByText('No PDF loaded')).toBeInTheDocument();
+  });
+
+  it('renders the Desert Dusk editorial hero and upload section copy before upload', () => {
+    render(<App />);
+
+    expect(screen.getByRole('region', { name: 'VOXIRE Introduction' })).toBeInTheDocument();
+    expect(screen.getByText('Your documents, now have a voice.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Turn your PDFs into an effortless listening experience. Read less. Listen more. Understand better.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Bring your PDF to life.' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Drop your document here or browse your device.'),
+    ).toBeInTheDocument();
+  });
+
+  it('transitions from landing hero into reader interface on upload and supports zoom controls', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(screen.getByRole('region', { name: 'VOXIRE Introduction' })).toBeInTheDocument();
+
+    const input = screen.getByLabelText('Choose PDF file') as HTMLInputElement;
+    await user.upload(input, makeValidPdf('editorial-essay.pdf'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Loaded: editorial-essay.pdf')).toBeInTheDocument();
+    });
+
+    // Landing hero collapses so the reader interface takes focus
+    expect(screen.queryByRole('region', { name: 'VOXIRE Introduction' })).not.toBeInTheDocument();
+
+    // Zoom controls respond cleanly in the reader workspace
+    const zoomGroup = screen.getByRole('group', { name: 'Zoom controls' });
+    expect(within(zoomGroup).getByText('100%')).toBeInTheDocument();
+    await user.click(within(zoomGroup).getByRole('button', { name: 'Zoom in' }));
+    expect(within(zoomGroup).getByText('115%')).toBeInTheDocument();
+    await user.click(within(zoomGroup).getByRole('button', { name: 'Zoom out' }));
+    expect(within(zoomGroup).getByText('100%')).toBeInTheDocument();
+
+    // Removing the PDF returns cleanly to the hero landing view
+    await user.click(screen.getByRole('button', { name: 'Remove PDF' }));
+    expect(screen.getByRole('region', { name: 'VOXIRE Introduction' })).toBeInTheDocument();
   });
 });
 

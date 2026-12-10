@@ -104,11 +104,11 @@ export function PDFUploader({
         onDrop={handleDrop}
         className={[
           'group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed text-center transition-all duration-200',
-          'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400',
-          compact ? 'px-6 py-8' : 'min-h-[340px] px-6 py-12 sm:px-10',
+          'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#993A8B]',
+          compact ? 'px-5 py-7' : 'min-h-[340px] px-6 py-12 sm:px-10',
           isDragging
-            ? 'border-violet-400 bg-violet-500/15 shadow-[0_0_40px_-10px_rgba(139,92,246,0.55)]'
-            : 'border-indigo-400/25 bg-[#0c1228]/70 hover:border-violet-400/60 hover:bg-[#111836]/85',
+            ? 'border-[#993A8B] bg-[#BF7587]/25 shadow-[0_18px_45px_-18px_rgba(153,58,139,0.4)]'
+            : 'border-[#BF7587]/75 bg-gradient-to-br from-[#EAD5D0] via-[#EAD5D0]/85 to-[#BF7587]/25 hover:border-[#993A8B]/70 hover:bg-[#EAD5D0]',
         ].join(' ')}
       >
         <input
@@ -123,33 +123,48 @@ export function PDFUploader({
 
         <div
           className={[
-            'mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border transition-transform duration-200 group-hover:scale-105',
+            'mb-5 flex items-center justify-center rounded-2xl border transition-transform duration-200 group-hover:scale-105',
+            compact ? 'h-12 w-12' : 'h-16 w-16',
             isDragging
-              ? 'border-violet-300/60 bg-violet-500/25 text-violet-200'
-              : 'border-indigo-400/25 bg-gradient-to-br from-violet-600/25 to-indigo-600/20 text-violet-300',
+              ? 'border-[#993A8B] bg-[#993A8B] text-white'
+              : 'border-[#BF7587]/60 bg-[#F8F1EA]/90 text-[#A2574F]',
           ].join(' ')}
         >
           {isDragging ? (
-            <FileUp className="h-8 w-8" aria-hidden="true" />
+            <FileUp className={compact ? 'h-5 w-5' : 'h-7 w-7'} aria-hidden="true" />
           ) : (
-            <UploadCloud className="h-8 w-8" aria-hidden="true" />
+            <UploadCloud className={compact ? 'h-5 w-5' : 'h-7 w-7'} aria-hidden="true" />
           )}
         </div>
 
-        <h3 className="font-display text-lg font-semibold text-slate-100 sm:text-xl">
+        <h3
+          className={[
+            'font-display font-bold tracking-tight text-[#A2574F]',
+            compact ? 'text-base sm:text-lg' : 'text-2xl sm:text-3xl',
+          ].join(' ')}
+        >
           {isValidating
-            ? 'Validating PDF document...'
+            ? 'Validating your PDF...'
             : isDragging
-              ? 'Drop your PDF here to load it'
-              : 'Upload a PDF to start reading & listening'}
+              ? 'Drop your PDF here'
+              : compact
+                ? 'Switch to another PDF'
+                : 'Bring your PDF to life.'}
         </h3>
 
-        <p id={`${inputId}-hint`} className="mt-2 max-w-md text-sm leading-relaxed text-slate-300">
-          Drag and drop a local <span className="font-medium text-violet-300">.pdf</span> file here,
-          or browse from your device. Files stay in your browser.
+        <p
+          id={`${inputId}-hint`}
+          className={[
+            'mt-2 max-w-md leading-relaxed text-[#211C1D]',
+            compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base',
+          ].join(' ')}
+        >
+          {compact
+            ? 'Drop a replacement .pdf file here or browse from your device.'
+            : 'Drop your document here or browse your device.'}
         </p>
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <div className={compact ? 'mt-4' : 'mt-7'}>
           <button
             type="button"
             disabled={isValidating}
@@ -157,19 +172,19 @@ export function PDFUploader({
               event.stopPropagation();
               openFilePicker();
             }}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-950/50 transition hover:from-violet-500 hover:to-purple-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#993A8B] px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#993A8B]/20 transition hover:bg-[#7D2D71] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#993A8B] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <FileUp className="h-4 w-4" aria-hidden="true" />
-            {isValidating ? 'Checking file...' : 'Choose PDF File'}
+            {isValidating ? 'Checking file...' : compact ? 'Replace PDF File' : 'Choose PDF File'}
           </button>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-slate-400">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-[#4E4240]">
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+            <ShieldCheck className="h-3.5 w-3.5 text-[#993A8B]" aria-hidden="true" />
             100% client-side validation
           </span>
-          <span>Checks .pdf type, non-empty size &amp; %PDF- signature</span>
+          <span>Verifies .pdf type, non-empty size &amp; %PDF- header</span>
         </div>
       </div>
 
@@ -177,7 +192,7 @@ export function PDFUploader({
         <p
           role="status"
           aria-live="polite"
-          className="rounded-xl border border-indigo-400/25 bg-indigo-950/50 px-4 py-2.5 text-xs text-indigo-200"
+          className="rounded-xl border border-[#BF7587]/50 bg-[#EAD5D0]/70 px-4 py-2.5 text-xs font-medium text-[#211C1D]"
         >
           {multiFileNotice}
         </p>
@@ -187,16 +202,15 @@ export function PDFUploader({
         <div
           role="alert"
           aria-live="assertive"
-          className="flex items-start gap-3 rounded-xl border border-rose-500/40 bg-rose-950/45 px-4 py-3 text-sm text-rose-200"
+          className="flex items-start gap-3 rounded-xl border border-[#A2574F] bg-[#FFFBF7] px-4 py-3 text-sm text-[#211C1D] shadow-sm"
         >
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#A2574F]" aria-hidden="true" />
           <div>
-            <p className="font-semibold text-rose-100">Unable to load PDF</p>
-            <p className="mt-0.5 text-rose-200/90">{error}</p>
+            <p className="font-semibold text-[#A2574F]">Unable to load PDF</p>
+            <p className="mt-0.5 text-[#211C1D]">{error}</p>
           </div>
         </div>
       )}
     </div>
   );
 }
-

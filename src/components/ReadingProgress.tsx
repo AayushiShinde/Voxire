@@ -17,12 +17,12 @@ export function ReadingProgress({
       : 0;
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-indigo-400/15 bg-[#080c1d]/75 p-3.5">
+    <div className="flex flex-col gap-2.5 rounded-2xl border border-[#BF7587]/35 bg-[#F8F1EA] p-4">
       <div className="flex items-center justify-between text-xs">
-        <span className="font-semibold tracking-wide text-slate-300 uppercase">
+        <span className="font-semibold tracking-wide text-[#A2574F] uppercase">
           Reading Progress
         </span>
-        <span className="font-semibold tabular-nums text-violet-300">{percent}%</span>
+        <span className="font-bold tabular-nums text-[#A2574F]">{percent}%</span>
       </div>
 
       <div
@@ -31,15 +31,15 @@ export function ReadingProgress({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
-        className="h-2 w-full overflow-hidden rounded-full bg-slate-800/90"
+        className="h-2.5 w-full overflow-hidden rounded-full bg-[#EAD5D0]"
       >
         <div
-          className="h-full rounded-full bg-gradient-to-r from-violet-500 via-purple-500 to-fuchsia-400 transition-all duration-300"
+          className="h-full rounded-full bg-gradient-to-r from-[#E68057] via-[#E68057] to-[#A2574F] transition-all duration-300"
           style={{ width: `${percent}%` }}
         />
       </div>
 
-      <div className="flex items-center justify-between text-xs text-slate-400 tabular-nums">
+      <div className="flex items-center justify-between text-xs font-medium text-[#766A66] tabular-nums">
         <span>Page {totalPages > 0 ? `${currentPage} of ${totalPages}` : '—'}</span>
         <span>
           Sentence {totalSentences > 0 ? `${currentSentenceIndex + 1} of ${totalSentences}` : '—'}
@@ -48,4 +48,3 @@ export function ReadingProgress({
     </div>
   );
 }
-

@@ -25,12 +25,12 @@ export function VoiceSelector({
       <div className="flex items-center justify-between gap-2">
         <label
           htmlFor={selectId}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-slate-300 uppercase"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#A2574F] uppercase"
         >
-          <Volume2 className="h-3.5 w-3.5 text-violet-400" aria-hidden="true" />
+          <Volume2 className="h-3.5 w-3.5 text-[#993A8B]" aria-hidden="true" />
           Voice
         </label>
-        <span className="text-[11px] text-slate-400">
+        <span className="text-[11px] font-medium text-[#766A66]">
           {!isSupported
             ? 'Web Speech unavailable'
             : hasVoices
@@ -44,7 +44,7 @@ export function VoiceSelector({
         value={selectedVoiceId ?? ''}
         disabled={disabled || !hasVoices}
         onChange={(event) => onSelectVoice(event.target.value)}
-        className="min-h-11 w-full rounded-xl border border-indigo-400/20 bg-[#080c1d]/90 px-3.5 py-2 text-sm text-slate-200 transition focus-visible:outline-2 focus-visible:outline-violet-400 disabled:cursor-not-allowed disabled:opacity-60"
+        className="min-h-11 w-full rounded-xl border border-[#BF7587]/45 bg-[#F8F1EA] px-3.5 py-2 text-sm font-medium text-[#211C1D] transition focus-visible:outline-2 focus-visible:outline-[#993A8B] disabled:cursor-not-allowed disabled:opacity-65"
       >
         {!isSupported ? (
           <option value="">Speech synthesis not supported in this browser</option>
@@ -61,4 +61,3 @@ export function VoiceSelector({
     </div>
   );
 }
-
