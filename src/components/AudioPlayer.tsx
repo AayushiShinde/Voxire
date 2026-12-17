@@ -1,6 +1,8 @@
+import { Fragment, useEffect, useMemo, useRef } from 'react';
 import {
   AlertCircle,
   Headphones,
+  Info,
   Loader2,
   Pause,
   Play,
@@ -13,6 +15,7 @@ import {
   PLAYBACK_SPEEDS,
   type PdfExtractionProgress,
   type PdfPageContent,
+  type PdfSentence,
   type PlaybackSpeed,
   type SpeechState,
   type UploadedPdfDocument,
@@ -30,9 +33,31 @@ interface AudioPlayerProps {
   needsOcr: boolean;
   processingError: string | null;
   speechState: SpeechState;
+  onTogglePlayPause: () => void;
+  onStop: () => void;
+  onPreviousSentence: () => void;
+  onNextSentence: () => void;
+  onJumpToSentence: (globalIndex: number) => void;
   onSpeedChange: (speed: PlaybackSpeed) => void;
   onVoiceChange: (voiceId: string) => void;
   onSelectPage?: (pageNumber: number) => void;
+}
+
+function groupSentencesByParagraph(sentences: PdfSentence[]): PdfSentence[][] {
+  const groups: PdfSentence[][] = [];
+  let currentGroupKey: number | null = null;
+
+  for (const sentence of sentences) {
+    const key = sentence.paragraphIndex ?? 0;
+    if (currentGroupKey !== key || groups.length === 0) {
+      groups.push([sentence]);
+      currentGroupKey = key;
+    } else {
+      groups[groups.length - 1].push(sentence);
+    }
+  }
+
+  return groups;
 }
 
 export function AudioPlayer({
@@ -45,23 +70,65 @@ export function AudioPlayer({
   needsOcr,
   processingError,
   speechState,
+  onTogglePlayPause,
+  onStop,
+  onPreviousSentence,
+  onNextSentence,
+  onJumpToSentence,
   onSpeedChange,
   onVoiceChange,
   onSelectPage,
 }: AudioPlayerProps) {
-  // Speech synthesis activates in Milestone 3; controls stay disabled until then
-  const isTtsImplemented = false;
-  const hasPlayableSentences = isTtsImplemented && speechState.totalSentences > 0;
-  const isPlaying = speechState.status === 'playing';
-  const isExtracting = isLoadingDocument || extractionProgress.status === 'extracting';
+  const activeSentenceRef = useRef<HTMLButtonElement | null>(null);
 
-  const activePageContent = pages.find((page) => page.pageNumber === currentPage) ?? null;
-  const previewSentence = activePageContent?.sentences[0]?.text ?? null;
+  const allSentences = useMemo(() => pages.flatMap((page) => page.sentences), [pages]);
+
+  const isExtracting = isLoadingDocument || extractionProgress.status === 'extracting';
+  const isPlaying = speechState.status === 'playing';
+  const isPaused = speechState.status === 'paused';
+  const hasActivePlayback = isPlaying || isPaused;
+  const hasPlayableSentences =
+    allSentences.length > 0 && !isExtracting && !processingError && !needsOcr;
+  const canSpeak = hasPlayableSentences && speechState.isSupported;
+
+  const activeSentence = allSentences[speechState.currentSentenceIndex] ?? null;
 
   const extractionPercent =
     extractionProgress.totalPages > 0
       ? Math.round((extractionProgress.currentPage / extractionProgress.totalPages) * 100)
       : 0;
+
+  // Keep the highlighted sentence scrolled gently into view during playback
+  useEffect(() => {
+    if (!hasActivePlayback) {
+      return;
+    }
+    const target = activeSentenceRef.current;
+    if (!target || typeof target.scrollIntoView !== 'function') {
+      return;
+    }
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    target.scrollIntoView({
+      block: 'nearest',
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    });
+  }, [hasActivePlayback, speechState.currentSentenceIndex]);
+
+  const statusBadgeText = isExtracting
+    ? 'Extracting'
+    : isPlaying
+      ? 'Speaking'
+      : isPaused
+        ? 'Paused'
+        : speechState.status === 'error'
+          ? 'Speech Error'
+          : hasPlayableSentences
+            ? 'Ready'
+            : 'Standby';
 
   return (
     <section
@@ -85,9 +152,11 @@ export function AudioPlayer({
                   ? 'Extracting document text...'
                   : needsOcr
                     ? 'OCR needed · No selectable text'
-                    : speechState.totalSentences > 0
-                      ? `${speechState.totalSentences} sentences ready · Speech arrives in Milestone 3`
-                      : 'Ready'}
+                    : !speechState.isSupported
+                      ? 'Web Speech API unavailable in this browser'
+                      : allSentences.length > 0
+                        ? `${allSentences.length} sentences ready · ${speechState.speed}x speed`
+                        : 'Ready'}
             </p>
           </div>
         </div>
@@ -96,19 +165,15 @@ export function AudioPlayer({
           <span
             className={[
               'h-2 w-2 rounded-full',
-              isExtracting
-                ? 'bg-[#E68057]'
-                : speechState.totalSentences > 0
+              isPlaying
+                ? 'animate-pulse bg-[#993A8B]'
+                : isPaused || hasPlayableSentences
                   ? 'bg-[#993A8B]'
                   : 'bg-[#E68057]',
             ].join(' ')}
             aria-hidden="true"
           />
-          {isExtracting
-            ? 'Extracting'
-            : speechState.totalSentences > 0
-              ? 'Text Ready'
-              : 'Standby'}
+          {statusBadgeText}
         </span>
       </div>
 
@@ -117,9 +182,10 @@ export function AudioPlayer({
         <div className="flex items-center justify-center gap-3">
           <button
             type="button"
-            disabled={!hasPlayableSentences}
+            disabled={!canSpeak || speechState.currentSentenceIndex <= 0}
+            onClick={onPreviousSentence}
             aria-label="Previous sentence"
-            title="Sentence playback activates in Milestone 3"
+            title="Previous sentence"
             className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#BF7587]/45 bg-[#FFFBF7] text-[#211C1D] transition hover:border-[#993A8B] hover:bg-[#EAD5D0]/60 focus-visible:outline-2 focus-visible:outline-[#993A8B] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <SkipBack className="h-4 w-4" aria-hidden="true" />
@@ -127,9 +193,10 @@ export function AudioPlayer({
 
           <button
             type="button"
-            disabled={!hasPlayableSentences}
-            aria-label={isPlaying ? 'Pause reading' : 'Play reading'}
-            title="Audio playback activates in Milestone 3"
+            disabled={!canSpeak}
+            onClick={onTogglePlayPause}
+            aria-label={isPlaying ? 'Pause reading' : isPaused ? 'Resume reading' : 'Play reading'}
+            title={isPlaying ? 'Pause' : isPaused ? 'Resume' : 'Play'}
             className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#993A8B] text-white shadow-md shadow-[#993A8B]/25 transition hover:bg-[#7D2D71] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#993A8B] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {isPlaying ? (
@@ -141,9 +208,10 @@ export function AudioPlayer({
 
           <button
             type="button"
-            disabled={!hasPlayableSentences}
+            disabled={!canSpeak || speechState.currentSentenceIndex >= allSentences.length - 1}
+            onClick={onNextSentence}
             aria-label="Next sentence"
-            title="Sentence playback activates in Milestone 3"
+            title="Next sentence"
             className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#BF7587]/45 bg-[#FFFBF7] text-[#211C1D] transition hover:border-[#993A8B] hover:bg-[#EAD5D0]/60 focus-visible:outline-2 focus-visible:outline-[#993A8B] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <SkipForward className="h-4 w-4" aria-hidden="true" />
@@ -151,9 +219,10 @@ export function AudioPlayer({
 
           <button
             type="button"
-            disabled={!hasPlayableSentences}
+            disabled={!canSpeak || (!hasActivePlayback && speechState.status !== 'error')}
+            onClick={onStop}
             aria-label="Stop reading"
-            title="Stop control activates in Milestone 3"
+            title="Stop reading"
             className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#BF7587]/45 bg-[#FFFBF7] text-[#A2574F] transition hover:border-[#A2574F] hover:bg-[#EAD5D0]/60 focus-visible:outline-2 focus-visible:outline-[#993A8B] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Square className="h-4 w-4" aria-hidden="true" />
@@ -205,36 +274,59 @@ export function AudioPlayer({
         isSupported={speechState.isSupported}
       />
 
+      {speechState.error && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="flex items-start gap-2.5 rounded-2xl border border-[#A2574F] bg-[#F8F1EA] p-3.5 text-xs text-[#211C1D]"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#A2574F]" aria-hidden="true" />
+          <p>{speechState.error}</p>
+        </div>
+      )}
+
       {/* Reading Progress */}
       <ReadingProgress
         currentPage={currentPage}
         totalPages={totalPages}
         currentSentenceIndex={speechState.currentSentenceIndex}
-        totalSentences={speechState.totalSentences}
-        hasActivePlayback={isPlaying || speechState.status === 'paused'}
+        totalSentences={allSentences.length}
+        hasActivePlayback={hasActivePlayback}
       />
 
-      {/* Current Sentence & Extracted Text Reading Panel */}
+      {/* Current Sentence & Synchronized Reading Panel */}
       <div className="flex flex-1 flex-col gap-3">
-        <div className="rounded-2xl border border-[#BF7587]/45 bg-[#EAD5D0]/55 p-4">
+        <div
+          aria-live="polite"
+          className="rounded-2xl border border-[#BF7587]/45 bg-[#EAD5D0]/55 p-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-bold tracking-wide text-[#A2574F] uppercase">
-              {previewSentence ? `Page ${currentPage} Opening Sentence` : 'Current Sentence'}
+              Current Sentence
             </p>
-            {previewSentence && (
-              <span className="text-[11px] font-medium text-[#766A66]">TTS in Milestone 3</span>
+            {activeSentence && (
+              <span className="text-[11px] font-semibold text-[#766A66] tabular-nums">
+                Sentence {speechState.currentSentenceIndex + 1} of {allSentences.length} · Page{' '}
+                {activeSentence.pageNumber}
+              </span>
             )}
           </div>
-          <p className="mt-1.5 text-sm leading-relaxed text-[#211C1D]">
+          <p className="mt-1.5 text-sm leading-relaxed font-medium text-[#211C1D]">
             {processingError
               ? 'Text preview unavailable until a valid PDF is loaded.'
               : needsOcr
                 ? 'No selectable text detected. OCR is required for scanned documents.'
-                : previewSentence
-                  ? previewSentence
+                : activeSentence
+                  ? activeSentence.text
                   : document
                     ? 'Extracting sentence stream from your PDF...'
                     : 'Upload a PDF to prepare its sentences for calm, natural read-aloud playback.'}
+          </p>
+          <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[#766A66]">
+            <Info className="h-3.5 w-3.5 shrink-0 text-[#A2574F]" aria-hidden="true" />
+            <span>
+              Sentence-level browser Web Speech sync (word-level timing depends on browser voice).
+            </span>
           </p>
         </div>
 
@@ -256,7 +348,7 @@ export function AudioPlayer({
           {!document && (
             <p className="mt-3 text-sm leading-7 text-[#766A66]">
               No document text extracted yet. Upload a PDF to read its reconstructed paragraphs
-              page by page.
+              page by page, or click any sentence to jump straight to it.
             </p>
           )}
 
@@ -302,6 +394,8 @@ export function AudioPlayer({
             <div className="mt-4 space-y-6">
               {pages.map((page) => {
                 const isActivePage = page.pageNumber === currentPage;
+                const paragraphGroups = groupSentencesByParagraph(page.sentences);
+
                 return (
                   <article
                     key={page.pageNumber}
@@ -330,8 +424,36 @@ export function AudioPlayer({
 
                     {page.hasSelectableText ? (
                       <div className="space-y-3 text-[15px] leading-7 text-[#211C1D]">
-                        {page.paragraphs.map((paragraph, idx) => (
-                          <p key={`${page.pageNumber}-p-${idx}`}>{paragraph}</p>
+                        {paragraphGroups.map((group, pIdx) => (
+                          <p key={`${page.pageNumber}-p-${pIdx}`}>
+                            {group.map((sentence, sIdx) => {
+                              const isCurrentSentence =
+                                sentence.globalIndex === speechState.currentSentenceIndex;
+
+                              return (
+                                <Fragment key={sentence.id}>
+                                  {sIdx > 0 && ' '}
+                                  <button
+                                    ref={isCurrentSentence ? activeSentenceRef : undefined}
+                                    type="button"
+                                    data-sentence-index={sentence.globalIndex}
+                                    aria-current={isCurrentSentence ? 'true' : undefined}
+                                    onClick={() => onJumpToSentence(sentence.globalIndex)}
+                                    className={[
+                                      'inline cursor-pointer rounded px-1 py-0.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#993A8B]',
+                                      isCurrentSentence && hasActivePlayback
+                                        ? 'bg-[#E68057]/30 font-medium text-[#211C1D] ring-1 ring-[#A2574F]/55'
+                                        : isCurrentSentence
+                                          ? 'bg-[#EAD5D0]/80 text-[#211C1D] ring-1 ring-[#BF7587]/50'
+                                          : 'hover:bg-[#EAD5D0]/55',
+                                    ].join(' ')}
+                                  >
+                                    {sentence.text}
+                                  </button>
+                                </Fragment>
+                              );
+                            })}
+                          </p>
                         ))}
                       </div>
                     ) : (

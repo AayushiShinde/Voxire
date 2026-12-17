@@ -34,26 +34,26 @@ export function VoiceSelector({
           {!isSupported
             ? 'Web Speech unavailable'
             : hasVoices
-              ? `${voices.length} available`
-              : 'Milestone 3–4'}
+              ? `${voices.length} ${voices.length === 1 ? 'voice' : 'voices'} available`
+              : 'Waiting for browser voices'}
         </span>
       </div>
 
       <select
         id={selectId}
         value={selectedVoiceId ?? ''}
-        disabled={disabled || !hasVoices}
+        disabled={disabled || !isSupported || !hasVoices}
         onChange={(event) => onSelectVoice(event.target.value)}
         className="min-h-11 w-full rounded-xl border border-[#BF7587]/45 bg-[#F8F1EA] px-3.5 py-2 text-sm font-medium text-[#211C1D] transition focus-visible:outline-2 focus-visible:outline-[#993A8B] disabled:cursor-not-allowed disabled:opacity-65"
       >
         {!isSupported ? (
           <option value="">Speech synthesis not supported in this browser</option>
         ) : !hasVoices ? (
-          <option value="">Browser voices load in Milestone 3–4</option>
+          <option value="">No browser voices available</option>
         ) : (
           voices.map((voice) => (
             <option key={voice.id} value={voice.id}>
-              {voice.name} ({voice.lang})
+              {voice.name} ({voice.lang}){voice.isLocal ? '' : ' · Network'}
             </option>
           ))
         )}

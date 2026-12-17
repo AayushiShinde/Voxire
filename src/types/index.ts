@@ -44,6 +44,7 @@ export interface UploadedPdfDocument {
 export interface PdfSentence {
   id: string;
   pageNumber: number;
+  paragraphIndex?: number;
   indexInPage: number;
   globalIndex: number;
   text: string;

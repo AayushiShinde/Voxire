@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -28,11 +28,102 @@ function makeMockCanvasContext(): CanvasRenderingContext2D {
   }) as unknown as CanvasRenderingContext2D;
 }
 
-describe('Voxire App — Milestone 2 (PDF.js Rendering & Extraction)', () => {
+interface MockUtteranceRecord {
+  text: string;
+  rate: number;
+  lang: string;
+  voice: SpeechSynthesisVoice | null;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+  onpause: (() => void) | null;
+  onresume: (() => void) | null;
+  onerror: ((ev: { error: string }) => void) | null;
+}
+
+function setupMockSpeechSynthesis() {
+  const utterances: MockUtteranceRecord[] = [];
+  const voices = [
+    {
+      name: 'Voxire Default',
+      lang: 'en-US',
+      voiceURI: 'voxire-en-us',
+      localService: true,
+      default: true,
+    } as SpeechSynthesisVoice,
+    {
+      name: 'Aria British',
+      lang: 'en-GB',
+      voiceURI: 'aria-en-gb',
+      localService: true,
+      default: false,
+    } as SpeechSynthesisVoice,
+  ];
+
+  const synth = {
+    speaking: false,
+    paused: false,
+    pending: false,
+    getVoices: vi.fn(() => voices),
+    speak: vi.fn((u: MockUtteranceRecord) => {
+      synth.speaking = true;
+      synth.paused = false;
+      utterances.push(u);
+      u.onstart?.();
+    }),
+    cancel: vi.fn(() => {
+      synth.speaking = false;
+      synth.paused = false;
+    }),
+    pause: vi.fn(() => {
+      synth.paused = true;
+    }),
+    resume: vi.fn(() => {
+      synth.paused = false;
+    }),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    onvoiceschanged: null,
+    dispatchEvent: vi.fn(),
+  };
+
+  class MockSpeechSynthesisUtterance {
+    text: string;
+    rate = 1;
+    lang = '';
+    voice: SpeechSynthesisVoice | null = null;
+    onstart: (() => void) | null = null;
+    onend: (() => void) | null = null;
+    onpause: (() => void) | null = null;
+    onresume: (() => void) | null = null;
+    onerror: ((ev: { error: string }) => void) | null = null;
+
+    constructor(text: string) {
+      this.text = text;
+    }
+  }
+
+  Object.defineProperty(window, 'speechSynthesis', {
+    configurable: true,
+    writable: true,
+    value: synth,
+  });
+  Object.defineProperty(window, 'SpeechSynthesisUtterance', {
+    configurable: true,
+    writable: true,
+    value: MockSpeechSynthesisUtterance,
+  });
+
+  return { synth, utterances };
+}
+
+describe('Voxire App — Full Phase 1 (Milestones 1–5)', () => {
+  let speechMock: ReturnType<typeof setupMockSpeechSynthesis>;
+
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() =>
       makeMockCanvasContext(),
     );
+    speechMock = setupMockSpeechSynthesis();
   });
 
   it('renders VOXIRE hero, viewer landmark, and audio player landmark', () => {
@@ -109,22 +200,18 @@ describe('Voxire App — Milestone 2 (PDF.js Rendering & Extraction)', () => {
     expect(screen.queryByRole('region', { name: 'VOXIRE Introduction' })).not.toBeInTheDocument();
     expect(screen.getByText('PDF Validated')).toBeInTheDocument();
 
-    // Wait for PDF.js page load and text extraction to complete
     const readingPanel = screen.getByLabelText('Extracted text reading panel');
     await waitFor(() => {
       expect(readingPanel).toHaveTextContent('First page real text content.');
     });
 
-    // Canvas is present for page 1 of 1
     expect(screen.getByLabelText('Rendered PDF page 1 of 1')).toBeInTheDocument();
 
-    // Single-page boundary checks: both Previous and Next page are disabled
     const navGroup = screen.getByRole('group', { name: 'Page navigation' });
     expect(within(navGroup).getByText('1 / 1')).toBeInTheDocument();
     expect(within(navGroup).getByRole('button', { name: 'Previous page' })).toBeDisabled();
     expect(within(navGroup).getByRole('button', { name: 'Next page' })).toBeDisabled();
 
-    // Zoom controls & Fit to width
     const zoomGroup = screen.getByRole('group', { name: 'Zoom controls' });
     expect(within(zoomGroup).getByText('100%')).toBeInTheDocument();
     await user.click(within(zoomGroup).getByRole('button', { name: 'Zoom in' }));
@@ -136,16 +223,15 @@ describe('Voxire App — Milestone 2 (PDF.js Rendering & Extraction)', () => {
     await user.click(fitButton);
     expect(fitButton).toHaveAttribute('aria-pressed', 'true');
 
-    // Speech playback controls stay disabled until Milestone 3
-    expect(screen.getByRole('button', { name: 'Play reading' })).toBeDisabled();
+    // Play button is enabled once text is extracted
+    expect(screen.getByRole('button', { name: 'Play reading' })).toBeEnabled();
 
-    // Remove PDF resets to landing state
     await user.click(screen.getByRole('button', { name: 'Remove PDF' }));
     expect(screen.getByText('No PDF loaded')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'VOXIRE Introduction' })).toBeInTheDocument();
   });
 
-  it('supports multi-page navigation with previous/next boundary states and document replacement', async () => {
+  it('plays, pauses, resumes, switches speed/voice, highlights sentences, and auto-advances pages', async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -154,7 +240,7 @@ describe('Voxire App — Milestone 2 (PDF.js Rendering & Extraction)', () => {
         { lines: [{ text: 'Alpha page one.', x: 72, y: 720 }] },
         { lines: [{ text: 'Beta page two.', x: 72, y: 720 }] },
       ],
-      'two-pager.pdf',
+      'audiobook-sample.pdf',
     );
 
     const dropzone = screen.getByRole('button', {
@@ -162,30 +248,86 @@ describe('Voxire App — Milestone 2 (PDF.js Rendering & Extraction)', () => {
     });
     fireEvent.drop(dropzone, { dataTransfer: { files: [multiPagePdf] } });
 
-    const navGroup = await screen.findByRole('group', { name: 'Page navigation' });
+    const readingPanel = screen.getByLabelText('Extracted text reading panel');
     await waitFor(() => {
-      expect(within(navGroup).getByText('1 / 2')).toBeInTheDocument();
+      expect(readingPanel).toHaveTextContent('Beta page two.');
     });
 
-    const prevBtn = within(navGroup).getByRole('button', { name: 'Previous page' });
-    const nextBtn = within(navGroup).getByRole('button', { name: 'Next page' });
+    // Start speaking sentence 0
+    await user.click(screen.getByRole('button', { name: 'Play reading' }));
+    expect(speechMock.utterances).toHaveLength(1);
+    expect(speechMock.utterances[0].text).toBe('Alpha page one.');
+    expect(screen.getByRole('button', { name: 'Pause reading' })).toBeInTheDocument();
+    expect(
+      within(readingPanel).getByRole('button', { name: 'Alpha page one.' }),
+    ).toHaveAttribute('aria-current', 'true');
 
-    expect(prevBtn).toBeDisabled();
-    expect(nextBtn).toBeEnabled();
+    // Change speed mid-playback -> re-speaks active sentence at 1.5x
+    await user.click(screen.getByRole('radio', { name: '1.5x' }));
+    expect(speechMock.utterances).toHaveLength(2);
+    expect(speechMock.utterances[1].rate).toBe(1.5);
 
-    // Navigate to page 2
-    await user.click(nextBtn);
+    // Switch browser voice mid-playback -> re-speaks active sentence in Aria British
+    const voiceSelect = screen.getByLabelText('Voice') as HTMLSelectElement;
+    await user.selectOptions(voiceSelect, 'aria-en-gb');
+    expect(speechMock.utterances).toHaveLength(3);
+    expect(speechMock.utterances[2].voice?.voiceURI).toBe('aria-en-gb');
+
+    // Pause & Resume
+    await user.click(screen.getByRole('button', { name: 'Pause reading' }));
+    expect(speechMock.synth.pause).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Resume reading' }));
+    expect(speechMock.synth.resume).toHaveBeenCalledTimes(1);
+
+    // Sentence ends -> auto-advances to Page 2 sentence AND updates PDFViewer page to 2 / 2
+    act(() => {
+      speechMock.utterances[2].onend?.();
+    });
+
+    const navGroup = screen.getByRole('group', { name: 'Page navigation' });
+    await waitFor(() => {
+      expect(within(navGroup).getByText('2 / 2')).toBeInTheDocument();
+    });
+    expect(
+      within(readingPanel).getByRole('button', { name: 'Beta page two.' }),
+    ).toHaveAttribute('aria-current', 'true');
+
+    // Stop resets playback and returns to index 0
+    await user.click(screen.getByRole('button', { name: 'Stop reading' }));
+    expect(speechMock.synth.cancel).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Play reading' })).toBeInTheDocument();
+  });
+
+  it('supports clicking a sentence in the reading panel and document replacement stops active speech', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const multiPagePdf = createRealPdfFile(
+      [
+        { lines: [{ text: 'First sentence.', x: 72, y: 720 }] },
+        { lines: [{ text: 'Second page target.', x: 72, y: 720 }] },
+      ],
+      'two-pager.pdf',
+    );
+
+    const input = screen.getByLabelText('Choose PDF file') as HTMLInputElement;
+    await user.upload(input, multiPagePdf);
+
+    const readingPanel = screen.getByLabelText('Extracted text reading panel');
+    await waitFor(() => {
+      expect(readingPanel).toHaveTextContent('Second page target.');
+    });
+
+    // Click sentence on page 2 -> syncs viewer to page 2 / 2
+    await user.click(within(readingPanel).getByRole('button', { name: 'Second page target.' }));
+    const navGroup = screen.getByRole('group', { name: 'Page navigation' });
     expect(within(navGroup).getByText('2 / 2')).toBeInTheDocument();
-    expect(prevBtn).toBeEnabled();
-    expect(nextBtn).toBeDisabled();
-    expect(screen.getByLabelText('Rendered PDF page 2 of 2')).toBeInTheDocument();
 
-    // Navigate back to page 1
-    await user.click(prevBtn);
-    expect(within(navGroup).getByText('1 / 2')).toBeInTheDocument();
-    expect(prevBtn).toBeDisabled();
+    // Start playing from page 2 sentence
+    await user.click(screen.getByRole('button', { name: 'Play reading' }));
+    expect(speechMock.utterances.at(-1)?.text).toBe('Second page target.');
 
-    // Replace document cleanly with a new single-page PDF
+    // Replace document -> stops previous speech and loads new document
     const replacementPdf = createRealPdfFile(
       [{ lines: [{ text: 'Replacement document text.', x: 72, y: 720 }] }],
       'replacement.pdf',
@@ -196,12 +338,12 @@ describe('Voxire App — Milestone 2 (PDF.js Rendering & Extraction)', () => {
     await waitFor(() => {
       expect(screen.getByText('Loaded: replacement.pdf')).toBeInTheDocument();
     });
+    expect(speechMock.synth.cancel).toHaveBeenCalled();
 
-    const readingPanel = screen.getByLabelText('Extracted text reading panel');
     await waitFor(() => {
       expect(readingPanel).toHaveTextContent('Replacement document text.');
     });
-    expect(readingPanel).not.toHaveTextContent('Alpha page one.');
+    expect(readingPanel).not.toHaveTextContent('Second page target.');
   });
 
   it('clearly flags scanned/image-only PDFs as requiring OCR without faking extracted text', async () => {
@@ -218,6 +360,7 @@ describe('Voxire App — Milestone 2 (PDF.js Rendering & Extraction)', () => {
       ).toBeInTheDocument();
     });
     expect(screen.getByLabelText('Rendered PDF page 1 of 1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play reading' })).toBeDisabled();
   });
 
   it('displays a clear error message in viewer and reading panel when a PDF is corrupted', async () => {
@@ -236,16 +379,5 @@ describe('Voxire App — Milestone 2 (PDF.js Rendering & Extraction)', () => {
     expect(screen.getByLabelText('Extracted text reading panel')).toHaveTextContent(
       'corrupted',
     );
-  });
-
-  it('updates selected playback speed radio option', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-
-    const speed15 = screen.getByRole('radio', { name: '1.5x' });
-    expect(speed15).toHaveAttribute('aria-checked', 'false');
-
-    await user.click(speed15);
-    expect(speed15).toHaveAttribute('aria-checked', 'true');
   });
 });

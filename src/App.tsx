@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioLines } from 'lucide-react';
 import { AudioPlayer } from './components/AudioPlayer';
 import { HeroSection } from './components/HeroSection';
@@ -24,7 +24,6 @@ export function App() {
     isLoadingDocument,
     extractionProgress,
     pages,
-    totalSentences,
     needsOcr,
     error: processingError,
     setCurrentPage,
@@ -34,7 +33,31 @@ export function App() {
     syncFitZoom,
   } = usePdfDocument(uploadedDoc);
 
-  const { state: speechState, setSpeed, setSelectedVoiceId } = useSpeech(totalSentences);
+  const allSentences = useMemo(() => pages.flatMap((page) => page.sentences), [pages]);
+
+  const {
+    state: speechState,
+    togglePlayPause,
+    stop,
+    previousSentence,
+    nextSentence,
+    jumpToSentence,
+    syncToPage,
+    setSpeed,
+    setSelectedVoiceId,
+  } = useSpeech({
+    sentences: allSentences,
+    currentPage,
+    onPageChange: setCurrentPage,
+  });
+
+  const handleManualPageChange = useCallback(
+    (nextPage: number) => {
+      setCurrentPage(nextPage);
+      syncToPage(nextPage);
+    },
+    [setCurrentPage, syncToPage],
+  );
 
   useEffect(() => {
     if (!uploadedDoc || typeof window === 'undefined') {
@@ -53,11 +76,13 @@ export function App() {
   }, [uploadedDoc]);
 
   function handlePdfValidated(document: UploadedPdfDocument) {
+    stop();
     setUploadedDoc(document);
     setUploadError(null);
   }
 
   function handleClearDocument() {
+    stop();
     setUploadedDoc(null);
     setUploadError(null);
   }
@@ -184,7 +209,7 @@ export function App() {
                 onZoomOut={zoomOut}
                 onFitToWidth={enableFitToWidth}
                 onSyncFitZoom={syncFitZoom}
-                onPageChange={setCurrentPage}
+                onPageChange={handleManualPageChange}
               />
             </div>
 
@@ -199,9 +224,14 @@ export function App() {
                 needsOcr={needsOcr}
                 processingError={processingError}
                 speechState={speechState}
+                onTogglePlayPause={togglePlayPause}
+                onStop={stop}
+                onPreviousSentence={previousSentence}
+                onNextSentence={nextSentence}
+                onJumpToSentence={(idx) => jumpToSentence(idx)}
                 onSpeedChange={setSpeed}
                 onVoiceChange={setSelectedVoiceId}
-                onSelectPage={setCurrentPage}
+                onSelectPage={handleManualPageChange}
               />
             </div>
           </div>

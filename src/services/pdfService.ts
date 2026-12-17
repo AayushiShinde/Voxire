@@ -564,8 +564,8 @@ export function splitParagraphsIntoSentences(
     ? new Intl.Segmenter('en', { granularity: 'sentence' })
     : null;
 
-  for (const paragraph of paragraphs) {
-    const trimmedParagraph = paragraph.trim();
+  for (let paragraphIndex = 0; paragraphIndex < paragraphs.length; paragraphIndex += 1) {
+    const trimmedParagraph = paragraphs[paragraphIndex].trim();
     if (!trimmedParagraph) {
       continue;
     }
@@ -582,6 +582,7 @@ export function splitParagraphsIntoSentences(
       sentences.push({
         id: `p${pageNumber}-s${indexInPage}`,
         pageNumber,
+        paragraphIndex,
         indexInPage,
         globalIndex,
         text,
