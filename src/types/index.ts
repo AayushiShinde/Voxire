@@ -14,6 +14,22 @@ export interface PdfValidationError {
   message: string;
 }
 
+export type PdfLoadErrorCode =
+  | 'CORRUPTED_PDF'
+  | 'ENCRYPTED_PDF'
+  | 'EMPTY_PDF'
+  | 'NO_TEXT_OCR_REQUIRED'
+  | 'RENDER_ERROR'
+  | 'EXTRACTION_ERROR';
+
+export type PdfZoomMode = 'custom' | 'fit-width';
+
+export interface PdfExtractionProgress {
+  currentPage: number;
+  totalPages: number;
+  status: 'idle' | 'loading' | 'extracting' | 'complete' | 'error';
+}
+
 export interface UploadedPdfDocument {
   id: string;
   file: File;
@@ -36,6 +52,7 @@ export interface PdfSentence {
 export interface PdfPageContent {
   pageNumber: number;
   rawText: string;
+  paragraphs: string[];
   sentences: PdfSentence[];
   hasSelectableText: boolean;
 }
@@ -45,7 +62,9 @@ export interface PdfDocumentState {
   totalPages: number;
   currentPage: number;
   zoom: number;
-  isProcessing: boolean;
+  zoomMode: PdfZoomMode;
+  isLoadingDocument: boolean;
+  extractionProgress: PdfExtractionProgress;
   needsOcr: boolean;
   error: string | null;
   pages: PdfPageContent[];
@@ -79,4 +98,3 @@ export interface SpeechState {
   error: string | null;
   isSupported: boolean;
 }
-

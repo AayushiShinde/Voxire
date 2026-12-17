@@ -1,13 +1,18 @@
 import {
+  AlertCircle,
   Headphones,
+  Loader2,
   Pause,
   Play,
+  ScanText,
   SkipBack,
   SkipForward,
   Square,
 } from 'lucide-react';
 import {
   PLAYBACK_SPEEDS,
+  type PdfExtractionProgress,
+  type PdfPageContent,
   type PlaybackSpeed,
   type SpeechState,
   type UploadedPdfDocument,
@@ -19,21 +24,44 @@ interface AudioPlayerProps {
   document: UploadedPdfDocument | null;
   currentPage: number;
   totalPages: number;
+  pages: PdfPageContent[];
+  extractionProgress: PdfExtractionProgress;
+  isLoadingDocument: boolean;
+  needsOcr: boolean;
+  processingError: string | null;
   speechState: SpeechState;
   onSpeedChange: (speed: PlaybackSpeed) => void;
   onVoiceChange: (voiceId: string) => void;
+  onSelectPage?: (pageNumber: number) => void;
 }
 
 export function AudioPlayer({
   document,
   currentPage,
   totalPages,
+  pages,
+  extractionProgress,
+  isLoadingDocument,
+  needsOcr,
+  processingError,
   speechState,
   onSpeedChange,
   onVoiceChange,
+  onSelectPage,
 }: AudioPlayerProps) {
-  const hasPlayableSentences = speechState.totalSentences > 0;
+  // Speech synthesis activates in Milestone 3; controls stay disabled until then
+  const isTtsImplemented = false;
+  const hasPlayableSentences = isTtsImplemented && speechState.totalSentences > 0;
   const isPlaying = speechState.status === 'playing';
+  const isExtracting = isLoadingDocument || extractionProgress.status === 'extracting';
+
+  const activePageContent = pages.find((page) => page.pageNumber === currentPage) ?? null;
+  const previewSentence = activePageContent?.sentences[0]?.text ?? null;
+
+  const extractionPercent =
+    extractionProgress.totalPages > 0
+      ? Math.round((extractionProgress.currentPage / extractionProgress.totalPages) * 100)
+      : 0;
 
   return (
     <section
@@ -51,9 +79,15 @@ export function AudioPlayer({
               Voxire Audio Player
             </h2>
             <p className="text-xs text-[#766A66]">
-              {document
-                ? 'Document staged · Speech engine activates in Milestone 3'
-                : 'Waiting for a PDF upload'}
+              {!document
+                ? 'Waiting for a PDF upload'
+                : isExtracting
+                  ? 'Extracting document text...'
+                  : needsOcr
+                    ? 'OCR needed · No selectable text'
+                    : speechState.totalSentences > 0
+                      ? `${speechState.totalSentences} sentences ready · Speech arrives in Milestone 3`
+                      : 'Ready'}
             </p>
           </div>
         </div>
@@ -62,11 +96,19 @@ export function AudioPlayer({
           <span
             className={[
               'h-2 w-2 rounded-full',
-              hasPlayableSentences ? 'bg-[#993A8B]' : 'bg-[#E68057]',
+              isExtracting
+                ? 'bg-[#E68057]'
+                : speechState.totalSentences > 0
+                  ? 'bg-[#993A8B]'
+                  : 'bg-[#E68057]',
             ].join(' ')}
             aria-hidden="true"
           />
-          {hasPlayableSentences ? (isPlaying ? 'Playing' : 'Ready') : 'Standby'}
+          {isExtracting
+            ? 'Extracting'
+            : speechState.totalSentences > 0
+              ? 'Text Ready'
+              : 'Standby'}
         </span>
       </div>
 
@@ -77,11 +119,7 @@ export function AudioPlayer({
             type="button"
             disabled={!hasPlayableSentences}
             aria-label="Previous sentence"
-            title={
-              hasPlayableSentences
-                ? 'Previous sentence'
-                : 'Sentence playback activates in Milestone 3'
-            }
+            title="Sentence playback activates in Milestone 3"
             className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#BF7587]/45 bg-[#FFFBF7] text-[#211C1D] transition hover:border-[#993A8B] hover:bg-[#EAD5D0]/60 focus-visible:outline-2 focus-visible:outline-[#993A8B] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <SkipBack className="h-4 w-4" aria-hidden="true" />
@@ -91,13 +129,7 @@ export function AudioPlayer({
             type="button"
             disabled={!hasPlayableSentences}
             aria-label={isPlaying ? 'Pause reading' : 'Play reading'}
-            title={
-              hasPlayableSentences
-                ? isPlaying
-                  ? 'Pause'
-                  : 'Play'
-                : 'Audio playback activates in Milestone 3'
-            }
+            title="Audio playback activates in Milestone 3"
             className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#993A8B] text-white shadow-md shadow-[#993A8B]/25 transition hover:bg-[#7D2D71] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#993A8B] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {isPlaying ? (
@@ -111,11 +143,7 @@ export function AudioPlayer({
             type="button"
             disabled={!hasPlayableSentences}
             aria-label="Next sentence"
-            title={
-              hasPlayableSentences
-                ? 'Next sentence'
-                : 'Sentence playback activates in Milestone 3'
-            }
+            title="Sentence playback activates in Milestone 3"
             className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#BF7587]/45 bg-[#FFFBF7] text-[#211C1D] transition hover:border-[#993A8B] hover:bg-[#EAD5D0]/60 focus-visible:outline-2 focus-visible:outline-[#993A8B] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <SkipForward className="h-4 w-4" aria-hidden="true" />
@@ -125,7 +153,7 @@ export function AudioPlayer({
             type="button"
             disabled={!hasPlayableSentences}
             aria-label="Stop reading"
-            title={hasPlayableSentences ? 'Stop reading' : 'Stop control activates in Milestone 3'}
+            title="Stop control activates in Milestone 3"
             className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#BF7587]/45 bg-[#FFFBF7] text-[#A2574F] transition hover:border-[#A2574F] hover:bg-[#EAD5D0]/60 focus-visible:outline-2 focus-visible:outline-[#993A8B] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Square className="h-4 w-4" aria-hidden="true" />
@@ -183,33 +211,139 @@ export function AudioPlayer({
         totalPages={totalPages}
         currentSentenceIndex={speechState.currentSentenceIndex}
         totalSentences={speechState.totalSentences}
+        hasActivePlayback={isPlaying || speechState.status === 'paused'}
       />
 
-      {/* Current Sentence & Text Reading Panel */}
+      {/* Current Sentence & Extracted Text Reading Panel */}
       <div className="flex flex-1 flex-col gap-3">
         <div className="rounded-2xl border border-[#BF7587]/45 bg-[#EAD5D0]/55 p-4">
-          <p className="text-[11px] font-bold tracking-wide text-[#A2574F] uppercase">
-            Current Sentence
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-bold tracking-wide text-[#A2574F] uppercase">
+              {previewSentence ? `Page ${currentPage} Opening Sentence` : 'Current Sentence'}
+            </p>
+            {previewSentence && (
+              <span className="text-[11px] font-medium text-[#766A66]">TTS in Milestone 3</span>
+            )}
+          </div>
           <p className="mt-1.5 text-sm leading-relaxed text-[#211C1D]">
-            {document
-              ? 'Sentence-level display will appear once text extraction (Milestone 2) and speech playback (Milestone 3) are enabled.'
-              : 'Upload a PDF to prepare its sentences for calm, natural read-aloud playback.'}
+            {processingError
+              ? 'Text preview unavailable until a valid PDF is loaded.'
+              : needsOcr
+                ? 'No selectable text detected. OCR is required for scanned documents.'
+                : previewSentence
+                  ? previewSentence
+                  : document
+                    ? 'Extracting sentence stream from your PDF...'
+                    : 'Upload a PDF to prepare its sentences for calm, natural read-aloud playback.'}
           </p>
         </div>
 
         <div
           aria-label="Extracted text reading panel"
-          className="voxire-scroll flex-1 min-h-[150px] overflow-y-auto rounded-2xl border border-[#BF7587]/35 bg-[#F8F1EA] p-4"
+          className="voxire-scroll flex-1 max-h-[420px] min-h-[200px] overflow-y-auto rounded-2xl border border-[#BF7587]/35 bg-[#F8F1EA] p-4 sm:p-5"
         >
-          <p className="text-[11px] font-bold tracking-wide text-[#A2574F] uppercase">
-            Text Reading Panel
-          </p>
-          <p className="mt-2 text-sm leading-7 text-[#4E4240]">
-            {document
-              ? `"${document.name}" is staged. Page-by-page extracted text and synchronized sentence highlighting will appear here across Milestones 2 and 5.`
-              : 'No document text extracted yet. Supported PDFs preserve paragraph and sentence reading order for effortless long-form listening.'}
-          </p>
+          <div className="flex items-center justify-between gap-2 border-b border-[#BF7587]/25 pb-2.5">
+            <p className="text-[11px] font-bold tracking-wide text-[#A2574F] uppercase">
+              Text Reading Panel
+            </p>
+            {totalPages > 0 && (
+              <span className="text-xs font-medium text-[#766A66] tabular-nums">
+                Viewing Page {currentPage} of {totalPages}
+              </span>
+            )}
+          </div>
+
+          {!document && (
+            <p className="mt-3 text-sm leading-7 text-[#766A66]">
+              No document text extracted yet. Upload a PDF to read its reconstructed paragraphs
+              page by page.
+            </p>
+          )}
+
+          {document && processingError && (
+            <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#A2574F]/45 bg-[#FFFBF7] p-3.5 text-sm text-[#211C1D]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#A2574F]" aria-hidden="true" />
+              <p>{processingError}</p>
+            </div>
+          )}
+
+          {document && !processingError && isExtracting && (
+            <div role="status" aria-live="polite" className="mt-4 flex flex-col gap-2.5">
+              <div className="flex items-center gap-2 text-sm font-medium text-[#A2574F]">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>
+                  {extractionProgress.totalPages > 0
+                    ? `Extracting text from page ${extractionProgress.currentPage} of ${extractionProgress.totalPages}...`
+                    : 'Preparing PDF text extraction...'}
+                </span>
+              </div>
+              {extractionProgress.totalPages > 0 && (
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#EAD5D0]">
+                  <div
+                    className="h-full rounded-full bg-[#E68057] transition-all duration-200"
+                    style={{ width: `${extractionPercent}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {document && !processingError && !isExtracting && needsOcr && (
+            <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#E68057] bg-[#EAD5D0]/55 p-3.5 text-sm text-[#211C1D]">
+              <ScanText className="mt-0.5 h-4 w-4 shrink-0 text-[#A2574F]" aria-hidden="true" />
+              <p className="leading-relaxed">
+                No selectable text was found in this PDF. It appears to be a scanned or image-only
+                document and requires OCR before text can be displayed.
+              </p>
+            </div>
+          )}
+
+          {document && !processingError && !isExtracting && !needsOcr && pages.length > 0 && (
+            <div className="mt-4 space-y-6">
+              {pages.map((page) => {
+                const isActivePage = page.pageNumber === currentPage;
+                return (
+                  <article
+                    key={page.pageNumber}
+                    aria-label={`Extracted text for page ${page.pageNumber}`}
+                    className={[
+                      'rounded-xl border p-4 transition-colors',
+                      isActivePage
+                        ? 'border-[#993A8B]/45 bg-[#FFFBF7] shadow-sm'
+                        : 'border-[#BF7587]/25 bg-[#FFFBF7]/65',
+                    ].join(' ')}
+                  >
+                    <header className="mb-3 flex items-center justify-between gap-2 border-b border-[#BF7587]/20 pb-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelectPage?.(page.pageNumber)}
+                        className="font-display text-xs font-bold tracking-wide text-[#A2574F] uppercase transition hover:text-[#993A8B] focus-visible:outline-2 focus-visible:outline-[#993A8B]"
+                      >
+                        Page {page.pageNumber}
+                      </button>
+                      {isActivePage && (
+                        <span className="rounded-full bg-[#993A8B] px-2 py-0.5 text-[10px] font-semibold text-white">
+                          Current Page
+                        </span>
+                      )}
+                    </header>
+
+                    {page.hasSelectableText ? (
+                      <div className="space-y-3 text-[15px] leading-7 text-[#211C1D]">
+                        {page.paragraphs.map((paragraph, idx) => (
+                          <p key={`${page.pageNumber}-p-${idx}`}>{paragraph}</p>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs italic text-[#766A66]">
+                        No selectable text on this page (may contain only images or whitespace).
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </section>

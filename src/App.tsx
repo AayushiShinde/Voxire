@@ -3,6 +3,7 @@ import { AudioLines } from 'lucide-react';
 import { AudioPlayer } from './components/AudioPlayer';
 import { HeroSection } from './components/HeroSection';
 import { PDFViewer } from './components/PDFViewer';
+import { usePdfDocument } from './hooks/usePdfDocument';
 import { useScrollReveal } from './hooks/useScrollReveal';
 import { useSpeech } from './hooks/useSpeech';
 import type { UploadedPdfDocument } from './types';
@@ -10,13 +11,30 @@ import type { UploadedPdfDocument } from './types';
 export function App() {
   const [uploadedDoc, setUploadedDoc] = useState<UploadedPdfDocument | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [currentPage, setCurrentPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const [zoom, setZoom] = useState(1);
 
   const mainRef = useRef<HTMLElement | null>(null);
   const { ref: uploadSectionRef, isVisible: isUploadVisible } = useScrollReveal<HTMLDivElement>();
-  const { state: speechState, setSpeed, setSelectedVoiceId } = useSpeech(0);
+
+  const {
+    pdfDocument,
+    totalPages,
+    currentPage,
+    zoom,
+    zoomMode,
+    isLoadingDocument,
+    extractionProgress,
+    pages,
+    totalSentences,
+    needsOcr,
+    error: processingError,
+    setCurrentPage,
+    zoomIn,
+    zoomOut,
+    enableFitToWidth,
+    syncFitZoom,
+  } = usePdfDocument(uploadedDoc);
+
+  const { state: speechState, setSpeed, setSelectedVoiceId } = useSpeech(totalSentences);
 
   useEffect(() => {
     if (!uploadedDoc || typeof window === 'undefined') {
@@ -37,17 +55,11 @@ export function App() {
   function handlePdfValidated(document: UploadedPdfDocument) {
     setUploadedDoc(document);
     setUploadError(null);
-    setCurrentPage(0);
-    setTotalPages(0);
-    setZoom(1);
   }
 
   function handleClearDocument() {
     setUploadedDoc(null);
     setUploadError(null);
-    setCurrentPage(0);
-    setTotalPages(0);
-    setZoom(1);
   }
 
   return (
@@ -83,7 +95,7 @@ export function App() {
                 </span>
               )}
               <p className="text-xs text-[#766A66]">
-                Accessible PDF Reader &amp; Read-Aloud Companion
+                Turn pages into experiences · Accessible PDF Reader
               </p>
             </div>
           </div>
@@ -155,14 +167,23 @@ export function App() {
             <div className="lg:col-span-7">
               <PDFViewer
                 document={uploadedDoc}
+                pdfDocument={pdfDocument}
                 currentPage={currentPage}
                 totalPages={totalPages}
                 zoom={zoom}
+                zoomMode={zoomMode}
+                isLoadingDocument={isLoadingDocument}
+                extractionProgress={extractionProgress}
+                needsOcr={needsOcr}
+                processingError={processingError}
                 uploadError={uploadError}
                 onPdfValidated={handlePdfValidated}
                 onUploadError={setUploadError}
                 onClearDocument={handleClearDocument}
-                onZoomChange={setZoom}
+                onZoomIn={zoomIn}
+                onZoomOut={zoomOut}
+                onFitToWidth={enableFitToWidth}
+                onSyncFitZoom={syncFitZoom}
                 onPageChange={setCurrentPage}
               />
             </div>
@@ -172,9 +193,15 @@ export function App() {
                 document={uploadedDoc}
                 currentPage={currentPage}
                 totalPages={totalPages}
+                pages={pages}
+                extractionProgress={extractionProgress}
+                isLoadingDocument={isLoadingDocument}
+                needsOcr={needsOcr}
+                processingError={processingError}
                 speechState={speechState}
                 onSpeedChange={setSpeed}
                 onVoiceChange={setSelectedVoiceId}
+                onSelectPage={setCurrentPage}
               />
             </div>
           </div>
